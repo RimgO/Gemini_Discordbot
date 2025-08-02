@@ -52,8 +52,12 @@ gemini_model = genai.GenerativeModel(model_name="gemini-2.0-flash", generation_c
 
 #---------------------------------------------Discord Code-------------------------------------------------
 # Initialize Discord bot
-defaultIntents = discord.Intents.default()
+# Using minimal intents to avoid privileged intents requirement
+defaultIntents = discord.Intents.none()
 defaultIntents.message_content = True
+defaultIntents.guilds = True
+defaultIntents.guild_messages = True
+defaultIntents.dm_messages = True
 bot = commands.Bot(command_prefix="!", intents=defaultIntents)
 
 @bot.event
@@ -296,8 +300,8 @@ def is_youtube_url(url):
         return False
     youtube_regex = (
         r'(https?://)?(www\.)?'
-        '(youtube|youtu|youtube-nocookie)\.(com|be)/'
-        '(watch\?v=|embed/|v/|.+\?v=)?([^&=%\?]{11})'
+        r'(youtube|youtu|youtube-nocookie)\.(com|be)/'
+        r'(watch\?v=|embed/|v/|.+\?v=)?([^&=%\?]{11})'
     )
 
     youtube_regex_match = re.match(youtube_regex, url)

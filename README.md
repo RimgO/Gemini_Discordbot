@@ -27,7 +27,7 @@ The original bot that just does text and images is under `GeminiSimple.py`, If y
 - PyMuPDF (PDF reading)
 - requests
 - beautifulsoup4 (scraping)
-- audioop-lts (only when you are using python 3.13 or newer)
+- audioop-lts (only required for Python 3.13 or newer - skip if using older Python versions)
 
   Recently updated to use Google Flash 1.5 you may need to update your python package
 
@@ -40,24 +40,67 @@ The original bot that just does text and images is under `GeminiSimple.py`, If y
 ### Installation
 
 1. Clone the repository to your local machine.
-2. Install the required Python libraries:
-
+2. **Activate the virtual environment (Python 3.13.1):**
+   ```bash
+   source .venv/bin/activate
    ```
+   または、直接仮想環境のPythonを使用：
+   ```bash
+   .venv/bin/python -m pip install -U -r requirements.txt
+   ```
+3. Install the required Python libraries:
+   ```bash
    pip install -U -r requirements.txt
    ```
 The bot will start listening to messages in your Discord server. It responds to direct mentions or direct messages.
 
 ## Configuration
 
-1. Create a `.env` file and copy the contents of `.env.example` into it
+### Discord Bot Setup
 
-2. Fill in the following values:
+1. **Discord Developer Portalでbotを作成:**
+   - https://discord.com/developers/applications/ にアクセス
+   - 新しいアプリケーションを作成
+   - 「Bot」セクションで以下を設定：
+     - **`MESSAGE CONTENT INTENT`を有効にする** ←これは必須です
+     - Tokenをコピーして保存
+   
+   **重要**: `MESSAGE CONTENT INTENT`を有効にしないと以下のエラーが発生します：
+   ```
+   discord.errors.PrivilegedIntentsRequired: Shard ID None is requesting privileged intents...
+   ```
 
-- `DISCORD_BOT_TOKEN`: Your Discord bot token
-- `GOOGLE_AI_KEY`: Your Google AI API key. Google API Key can be acquired from https://makersuite.google.com/
-- `MAX_HISTORY`: The maximum number of messages to retain in history for each user. 0 will disable history
+2. **Botをサーバーに招待:**
+   - 「OAuth2」→「URL Generator」
+   - SCOPESで「bot」を選択
+   - BOT PERMISSIONSで必要な権限を選択：
+     - Send Messages
+     - Read Message History
+     - Use Slash Commands
+     - Attach Files
+   - 生成されたURLからbotをサーバーに招待
 
-3. Run `GeminiDiscordBot.py`
+2. **環境変数ファイルの作成:**
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **`.env`ファイルを編集して以下の値を設定:**
+
+- `DISCORD_BOT_TOKEN`: Discord Developer Portalで取得したボットトークン
+- `GOOGLE_AI_KEY`: Google AI API キー（https://makersuite.google.com/ で取得）
+- `MAX_HISTORY`: ユーザーごとの履歴保持メッセージ数（0で履歴無効）
+
+3. Run `GeminiDiscordBot.py`:
+   ```bash
+   # 仮想環境をアクティベートしてから実行
+   source .venv/bin/activate
+   python GeminiDiscordBot.py
+   ```
+   または、直接実行：
+   ```bash
+   .venv/bin/python GeminiDiscordBot.py
+   ```
 
 
 ## Commands
@@ -80,6 +123,23 @@ Examples:
 
 The system_prompt for Gemini Flash has been commented out just uncomment if you want to use it.
 
+
+## Troubleshooting
+
+### Common Errors
+
+1. **`PrivilegedIntentsRequired` エラー:**
+   ```
+   discord.errors.PrivilegedIntentsRequired: Shard ID None is requesting privileged intents...
+   ```
+   **解決方法**: Discord Developer Portalで`MESSAGE CONTENT INTENT`を有効にしてください。
+
+2. **`SyntaxWarning: invalid escape sequence` 警告:**
+   - これは修正済みですが、正規表現でraw string（`r''`）を使用することで解決されました。
+
+3. **環境変数が読み込まれない:**
+   - `.env`ファイルが存在し、正しい形式で記載されているか確認
+   - `DISCORD_BOT_TOKEN`と`GOOGLE_AI_KEY`が正しく設定されているか確認
 
 ## Development
 
