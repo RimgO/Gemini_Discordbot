@@ -7,6 +7,8 @@ import re
 import os
 import fitz  # PyMuPDF
 import asyncio
+import datetime
+import json
 
 #Web Scraping
 import requests
@@ -23,8 +25,103 @@ SUMMERIZE_PROMPT = "Give me 5 bullets about"
 
 message_history = {}
 
+# 会議管理用のデータ構造
+meeting_sessions = {}  # チャンネルIDをキーとした会議セッション
+meeting_templates = {
+    "daily_standup": {
+        "name": "デイリースタンドアップ",
+        "duration": 15,
+        "agenda": ["昨日やったこと", "今日やること", "困っていること/ブロッカー"]
+    },
+    "weekly_review": {
+        "name": "週次レビュー",
+        "duration": 60,
+        "agenda": ["先週の成果", "今週の目標", "課題と改善点", "来週の計画"]
+    },
+    "brainstorming": {
+        "name": "ブレインストーミング",
+        "duration": 45,
+        "agenda": ["テーマ確認", "アイデア出し", "アイデア整理", "次のアクション"]
+    },
+    "retrospective": {
+        "name": "振り返り",
+        "duration": 90,
+        "agenda": ["Keep（良かったこと）", "Problem（問題だったこと）", "Try（次に試したいこと）"]
+    }
+}
 
-#show_debugs = False
+class MeetingSession:
+    def __init__(self, channel_id, meeting_type="custom", custom_agenda=None, duration=60):
+        self.channel_id = channel_id
+        self.meeting_type = meeting_type
+        self.start_time = datetime.datetime.now()
+        self.duration = duration  # 分
+        self.current_agenda_index = 0
+        self.participants = set()
+        self.notes = []
+        self.action_items = []
+        self.is_active = True
+        
+        if meeting_type in meeting_templates:
+            self.template = meeting_templates[meeting_type]
+            self.agenda = self.template["agenda"].copy()
+            self.duration = self.template["duration"]
+            self.name = self.template["name"]
+        else:
+            self.agenda = custom_agenda or ["議題1", "議題2", "総括"]
+            self.name = "カスタム会議"
+    
+    def add_participant(self, user_id):
+        self.participants.add(user_id)
+    
+    def add_note(self, note):
+        timestamp = datetime.datetime.now().strftime("%H:%M")
+        self.notes.append(f"[{timestamp}] {note}")
+    
+    def add_action_item(self, item, assignee=None):
+        action = {
+            "item": item,
+            "assignee": assignee,
+            "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        }
+        self.action_items.append(action)
+    
+    def get_current_agenda(self):
+        if self.current_agenda_index < len(self.agenda):
+            return self.agenda[self.current_agenda_index]
+        return None
+    
+    def next_agenda(self):
+        self.current_agenda_index += 1
+        return self.get_current_agenda()
+    
+    def get_elapsed_time(self):
+        elapsed = datetime.datetime.now() - self.start_time
+        return elapsed.total_seconds() / 60  # 分で返す
+    
+    def get_remaining_time(self):
+        return max(0, self.duration - self.get_elapsed_time())
+    
+    def generate_summary(self):
+        summary = f"# 会議サマリー: {self.name}\n\n"
+        summary += f"**開始時間:** {self.start_time.strftime('%Y-%m-%d %H:%M')}\n"
+        summary += f"**所要時間:** {int(self.get_elapsed_time())}分\n"
+        summary += f"**参加者:** {len(self.participants)}名\n\n"
+        
+        if self.notes:
+            summary += "## 議事メモ\n"
+            for note in self.notes:
+                summary += f"- {note}\n"
+            summary += "\n"
+        
+        if self.action_items:
+            summary += "## アクションアイテム\n"
+            for i, action in enumerate(self.action_items, 1):
+                assignee_text = f" (担当: {action['assignee']})" if action['assignee'] else ""
+                summary += f"{i}. {action['item']}{assignee_text}\n"
+            summary += "\n"
+        
+        return summary
 
 #---------------------------------------------AI Configuration-------------------------------------------------
 
@@ -77,6 +174,11 @@ async def process_message(message):
     if message.author == bot.user or message.mention_everyone:
         return
 
+    # 会議参加者の自動登録
+    channel_id = message.channel.id
+    if channel_id in meeting_sessions and meeting_sessions[channel_id].is_active:
+        meeting_sessions[channel_id].add_participant(message.author.id)
+
     # Check if the bot is mentioned or the message is a DM
     if bot.user.mentioned_in(message) or isinstance(message.channel, discord.DMChannel):
         # Start Typing to seem like something happened
@@ -114,6 +216,11 @@ async def process_message(message):
                         del message_history[message.author.id]
                     await message.channel.send("🧼 History Reset for user: " + str(message.author.name))
                     return
+                
+                # 会議関連のコマンドをチェック
+                if await handle_meeting_commands(message, cleaned_text):
+                    return
+                
                 # Check for URLs
                 if extract_url(cleaned_text) is not None:
                     await message.add_reaction('🔗')
@@ -138,6 +245,303 @@ async def process_message(message):
 
 
        
+#---------------------------------------------会議ファシリテーション機能-------------------------------------------------
+
+async def handle_meeting_commands(message, cleaned_text):
+    """会議関連のコマンドを処理する"""
+    channel_id = message.channel.id
+    
+    # 会議開始コマンド
+    if cleaned_text.startswith("!meeting start"):
+        parts = cleaned_text.split()
+        meeting_type = "custom"
+        if len(parts) > 2:
+            meeting_type = parts[2]
+        
+        if channel_id in meeting_sessions and meeting_sessions[channel_id].is_active:
+            await message.channel.send("❌ このチャンネルで既に会議が進行中です。")
+            return True
+        
+        await start_meeting(message, meeting_type)
+        return True
+    
+    # 会議終了コマンド
+    elif cleaned_text.startswith("!meeting end"):
+        if channel_id not in meeting_sessions or not meeting_sessions[channel_id].is_active:
+            await message.channel.send("❌ 進行中の会議がありません。")
+            return True
+        
+        await end_meeting(message)
+        return True
+    
+    # 議題進行コマンド
+    elif cleaned_text.startswith("!meeting next"):
+        if channel_id not in meeting_sessions or not meeting_sessions[channel_id].is_active:
+            await message.channel.send("❌ 進行中の会議がありません。")
+            return True
+        
+        await next_agenda_item(message)
+        return True
+    
+    # ノート追加コマンド
+    elif cleaned_text.startswith("!meeting note"):
+        if channel_id not in meeting_sessions or not meeting_sessions[channel_id].is_active:
+            await message.channel.send("❌ 進行中の会議がありません。")
+            return True
+        
+        note_text = cleaned_text[13:].strip()  # "!meeting note " の後のテキスト
+        if note_text:
+            await add_meeting_note(message, note_text)
+        else:
+            await message.channel.send("❌ ノートの内容を入力してください。")
+        return True
+    
+    # アクションアイテム追加コマンド
+    elif cleaned_text.startswith("!meeting action"):
+        if channel_id not in meeting_sessions or not meeting_sessions[channel_id].is_active:
+            await message.channel.send("❌ 進行中の会議がありません。")
+            return True
+        
+        action_text = cleaned_text[15:].strip()  # "!meeting action " の後のテキスト
+        if action_text:
+            await add_action_item(message, action_text)
+        else:
+            await message.channel.send("❌ アクションアイテムの内容を入力してください。")
+        return True
+    
+    # 会議状況確認コマンド
+    elif cleaned_text.startswith("!meeting status"):
+        if channel_id not in meeting_sessions or not meeting_sessions[channel_id].is_active:
+            await message.channel.send("❌ 進行中の会議がありません。")
+            return True
+        
+        await show_meeting_status(message)
+        return True
+    
+    # 会議テンプレート一覧
+    elif cleaned_text.startswith("!meeting templates"):
+        await show_meeting_templates(message)
+        return True
+    
+    # 会議ヘルプ
+    elif cleaned_text.startswith("!meeting help"):
+        await show_meeting_help(message)
+        return True
+    
+    return False
+
+async def start_meeting(message, meeting_type="custom"):
+    """会議を開始する"""
+    channel_id = message.channel.id
+    
+    if meeting_type not in meeting_templates and meeting_type != "custom":
+        available_types = ", ".join(meeting_templates.keys())
+        await message.channel.send(f"❌ 不明な会議タイプです。利用可能なタイプ: {available_types}, custom")
+        return
+    
+    session = MeetingSession(channel_id, meeting_type)
+    session.add_participant(message.author.id)
+    meeting_sessions[channel_id] = session
+    
+    embed = discord.Embed(
+        title="🎯 会議開始",
+        description=f"**{session.name}** を開始しました！",
+        color=0x00ff00
+    )
+    embed.add_field(name="予定時間", value=f"{session.duration}分", inline=True)
+    embed.add_field(name="参加者", value=f"{len(session.participants)}名", inline=True)
+    embed.add_field(name="現在の議題", value=session.get_current_agenda() or "なし", inline=False)
+    
+    if session.agenda:
+        agenda_list = "\n".join([f"{i+1}. {item}" for i, item in enumerate(session.agenda)])
+        embed.add_field(name="本日の議題", value=agenda_list, inline=False)
+    
+    embed.add_field(
+        name="利用可能なコマンド",
+        value="`!meeting next` - 次の議題へ\n`!meeting note <内容>` - ノート追加\n`!meeting action <内容>` - アクション追加\n`!meeting status` - 進行状況\n`!meeting end` - 会議終了",
+        inline=False
+    )
+    
+    await message.channel.send(embed=embed)
+
+async def end_meeting(message):
+    """会議を終了する"""
+    channel_id = message.channel.id
+    session = meeting_sessions[channel_id]
+    
+    session.is_active = False
+    summary = session.generate_summary()
+    
+    embed = discord.Embed(
+        title="🏁 会議終了",
+        description=f"**{session.name}** が終了しました",
+        color=0xff0000
+    )
+    embed.add_field(name="所要時間", value=f"{int(session.get_elapsed_time())}分", inline=True)
+    embed.add_field(name="参加者数", value=f"{len(session.participants)}名", inline=True)
+    embed.add_field(name="議事録", value="以下に詳細を送信します", inline=False)
+    
+    await message.channel.send(embed=embed)
+    await split_and_send_messages(message, summary, 1700)
+    
+    # セッションを削除
+    del meeting_sessions[channel_id]
+
+async def next_agenda_item(message):
+    """次の議題に進む"""
+    channel_id = message.channel.id
+    session = meeting_sessions[channel_id]
+    
+    current_agenda = session.get_current_agenda()
+    if current_agenda:
+        session.add_note(f"議題「{current_agenda}」完了")
+    
+    next_agenda = session.next_agenda()
+    
+    if next_agenda:
+        embed = discord.Embed(
+            title="📋 次の議題",
+            description=f"**{next_agenda}**",
+            color=0x0099ff
+        )
+        embed.add_field(
+            name="進捗", 
+            value=f"{session.current_agenda_index}/{len(session.agenda)}", 
+            inline=True
+        )
+        embed.add_field(
+            name="経過時間", 
+            value=f"{int(session.get_elapsed_time())}分", 
+            inline=True
+        )
+        embed.add_field(
+            name="残り時間", 
+            value=f"約{int(session.get_remaining_time())}分", 
+            inline=True
+        )
+        
+        await message.channel.send(embed=embed)
+        
+        # AIからの議題サポート提案
+        support_prompt = f"会議の議題「{next_agenda}」について、効果的な進行方法や質問例を3つ提案してください。簡潔にお願いします。"
+        ai_suggestion = await generate_response_with_text(support_prompt)
+        
+        await message.channel.send(f"💡 **AI進行サポート:**\n{ai_suggestion}")
+    else:
+        embed = discord.Embed(
+            title="✅ 全議題完了",
+            description="すべての議題が完了しました！会議を終了しますか？",
+            color=0x00ff00
+        )
+        embed.add_field(name="コマンド", value="`!meeting end` で会議を終了", inline=False)
+        await message.channel.send(embed=embed)
+
+async def add_meeting_note(message, note_text):
+    """会議ノートを追加する"""
+    channel_id = message.channel.id
+    session = meeting_sessions[channel_id]
+    
+    session.add_note(f"{message.author.display_name}: {note_text}")
+    await message.add_reaction("📝")
+    await message.channel.send(f"✅ ノートを追加しました: {note_text}")
+
+async def add_action_item(message, action_text):
+    """アクションアイテムを追加する"""
+    channel_id = message.channel.id
+    session = meeting_sessions[channel_id]
+    
+    # @メンション があるかチェック
+    assignee = None
+    if message.mentions:
+        assignee = message.mentions[0].display_name
+    
+    session.add_action_item(action_text, assignee)
+    await message.add_reaction("✅")
+    
+    assignee_text = f" (担当: {assignee})" if assignee else ""
+    await message.channel.send(f"📋 アクションアイテムを追加しました: {action_text}{assignee_text}")
+
+async def show_meeting_status(message):
+    """会議の現在の状況を表示する"""
+    channel_id = message.channel.id
+    session = meeting_sessions[channel_id]
+    
+    embed = discord.Embed(
+        title="📊 会議進行状況",
+        description=f"**{session.name}**",
+        color=0x0099ff
+    )
+    
+    embed.add_field(name="経過時間", value=f"{int(session.get_elapsed_time())}分", inline=True)
+    embed.add_field(name="残り時間", value=f"約{int(session.get_remaining_time())}分", inline=True)
+    embed.add_field(name="参加者数", value=f"{len(session.participants)}名", inline=True)
+    
+    current_agenda = session.get_current_agenda()
+    embed.add_field(name="現在の議題", value=current_agenda or "完了", inline=False)
+    embed.add_field(name="進捗", value=f"{session.current_agenda_index}/{len(session.agenda)}", inline=True)
+    
+    embed.add_field(name="ノート数", value=f"{len(session.notes)}件", inline=True)
+    embed.add_field(name="アクション数", value=f"{len(session.action_items)}件", inline=True)
+    
+    await message.channel.send(embed=embed)
+
+async def show_meeting_templates(message):
+    """利用可能な会議テンプレートを表示する"""
+    embed = discord.Embed(
+        title="📋 会議テンプレート一覧",
+        description="以下のテンプレートが利用できます",
+        color=0x0099ff
+    )
+    
+    for key, template in meeting_templates.items():
+        agenda_text = "\n".join([f"• {item}" for item in template["agenda"]])
+        embed.add_field(
+            name=f"{template['name']} (`{key}`)",
+            value=f"⏱️ {template['duration']}分\n{agenda_text}",
+            inline=False
+        )
+    
+    embed.add_field(
+        name="使用方法",
+        value="`!meeting start <テンプレート名>` で開始\n例: `!meeting start daily_standup`",
+        inline=False
+    )
+    
+    await message.channel.send(embed=embed)
+
+async def show_meeting_help(message):
+    """会議機能のヘルプを表示する"""
+    embed = discord.Embed(
+        title="🤖 会議ファシリテーション機能",
+        description="Botが会議の進行をサポートします！",
+        color=0x9932cc
+    )
+    
+    commands_text = """
+`!meeting start [テンプレート]` - 会議開始
+`!meeting end` - 会議終了
+`!meeting next` - 次の議題へ進む
+`!meeting note <内容>` - 議事ノート追加
+`!meeting action <内容>` - アクションアイテム追加
+`!meeting status` - 進行状況確認
+`!meeting templates` - テンプレート一覧
+`!meeting help` - このヘルプ
+    """
+    
+    embed.add_field(name="🔧 コマンド一覧", value=commands_text, inline=False)
+    embed.add_field(
+        name="💡 機能",
+        value="• 時間管理\n• 議題進行\n• 議事録自動作成\n• AI進行サポート\n• アクションアイテム管理",
+        inline=True
+    )
+    embed.add_field(
+        name="📋 テンプレート",
+        value="• デイリースタンドアップ\n• 週次レビュー\n• ブレインストーミング\n• 振り返り\n• カスタム",
+        inline=True
+    )
+    
+    await message.channel.send(embed=embed)
+
 #---------------------------------------------AI Generation History-------------------------------------------------           
 
 async def generate_response_with_text(message_text):

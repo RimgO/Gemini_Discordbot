@@ -13,6 +13,9 @@ The original bot that just does text and images is under `GeminiSimple.py`, If y
 - **AI-Driven Text Responses:** Gemini Bot can generate text responses to messages using Google's generative AI.
 - **Image Processing:** The bot can also respond to images, combining text and visual inputs for a more engaging interaction. (Images should be under 2.5 Megs)
 - **User Message History Management:** It maintains a history of user interactions via discordIDs, allowing for context-aware conversations.
+- **Meeting Facilitation:** Complete meeting management system with templates, time tracking, note-taking, and AI-powered facilitation support.
+- **Document Processing:** Supports PDFs, text files, and can extract transcripts from YouTube videos.
+- **Web Scraping:** Can extract and summarize content from web URLs.
 - **Customizable Settings:** Users can adjust various parameters like message history length and AI response settings.
 
 ## Setup
@@ -105,9 +108,27 @@ The bot will start listening to messages in your Discord server. It responds to 
 
 ## Commands
 
+### Basic Commands
 - **Mention or DM the bot to activate:** History only works on pure text input
 - **Send an Image:** The bot will respond with an AI-generated interpretation or related content.
 - **Type 'RESET' or CLEAN :** Clears the message history for the user.
+
+### Meeting Facilitation Commands
+- **`!meeting help`** - Show all meeting commands and features
+- **`!meeting start [template]`** - Start a new meeting with optional template
+- **`!meeting end`** - End the current meeting and generate summary
+- **`!meeting next`** - Move to the next agenda item
+- **`!meeting note <content>`** - Add a note to the meeting minutes
+- **`!meeting action <content>`** - Add an action item (mention users to assign)
+- **`!meeting status`** - Show current meeting progress
+- **`!meeting templates`** - List available meeting templates
+
+### Available Meeting Templates
+- **`daily_standup`** - Daily standup meeting (15 min)
+- **`weekly_review`** - Weekly review meeting (60 min)
+- **`brainstorming`** - Brainstorming session (45 min)
+- **`retrospective`** - Sprint retrospective (90 min)
+- **`custom`** - Custom meeting with your own agenda
 
 ## Additional Items 
 
