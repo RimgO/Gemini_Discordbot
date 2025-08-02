@@ -130,46 +130,279 @@ The bot will start listening to messages in your Discord server. It responds to 
 - **`retrospective`** - Sprint retrospective (90 min)
 - **`custom`** - Custom meeting with your own agenda
 
-## Additional Items 
+## 🎯 Discord上での使用例
 
-- Youtube URLs - Read's the transcript from a youtube video and you can ask a question about it
-- PDF / TXT - PDF or TXT will be added into your prompt
-- Web URL - It will scrape the text off a URL (As well as it can)
+### 基本的なAI会話の例
 
-You can preprompt your request just like with images. If you just paste a URL and no context it default to the `SUMMERIZE_PROMPT` which is set to `Give me 5 Bullets about` feel free to change this in the code
+```
+# Discordチャンネルでの操作例
 
-Examples:
-`Write me a tweet about {url}`
-`What did they think of {youtubeVideo transcript}`
+ユーザー: @GeminiBot こんにちは！今日の天気はどうですか？
+🤖 GeminiBot: こんにちは！申し訳ございませんが、私はリアルタイムの天気情報を取得できません...
 
-The system_prompt for Gemini Flash has been commented out just uncomment if you want to use it.
+ユーザー: @GeminiBot RESET
+🤖 GeminiBot: 🧼 History Reset for user: ユーザー名
 
+# 画像アップロード
+ユーザー: @GeminiBot この画像について説明して
+[image.png アップロード]
+🎨 (リアクション追加)
+🤖 GeminiBot: この画像は...
+```
 
-## Troubleshooting
+### 📋 会議ファシリテーション機能の完全な使用例
 
-### Common Errors
+#### 1. 会議テンプレートの確認
+```
+ユーザー: !meeting templates
 
-1. **`PrivilegedIntentsRequired` エラー:**
-   ```
-   discord.errors.PrivilegedIntentsRequired: Shard ID None is requesting privileged intents...
-   ```
-   **解決方法**: Discord Developer Portalで`MESSAGE CONTENT INTENT`を有効にしてください。
+🤖 GeminiBot: 
+📋 会議テンプレート一覧
+以下のテンプレートが利用できます
 
-2. **`SyntaxWarning: invalid escape sequence` 警告:**
-   - これは修正済みですが、正規表現でraw string（`r''`）を使用することで解決されました。
+デイリースタンドアップ (daily_standup)
+⏱️ 15分
+• 昨日やったこと
+• 今日やること  
+• 困っていること/ブロッカー
 
-3. **環境変数が読み込まれない:**
-   - `.env`ファイルが存在し、正しい形式で記載されているか確認
-   - `DISCORD_BOT_TOKEN`と`GOOGLE_AI_KEY`が正しく設定されているか確認
+週次レビュー (weekly_review)
+⏱️ 60分
+• 先週の成果
+• 今週の目標
+• 課題と改善点
+• 来週の計画
 
-## Development
+使用方法
+!meeting start <テンプレート名> で開始
+例: !meeting start daily_standup
+```
 
-Feel free to fork the project and customize it according to your needs. Make sure to follow the guidelines set by Discord and Google for bot development and API usage.
+#### 2. デイリースタンドアップ会議の開始
+```
+ユーザー: !meeting start daily_standup
 
-## Limitations
+🤖 GeminiBot:
+🎯 会議開始
+デイリースタンドアップ を開始しました！
 
-Web Urls: 
-- Google docs URLs don't parse correctly
-- Some URLs will not parse correctly 
-Youtube Videos
-- Transcripts of age restricted or other block content cannot be read
+予定時間: 15分
+参加者: 1名
+現在の議題: 昨日やったこと
+
+本日の議題:
+1. 昨日やったこと
+2. 今日やること
+3. 困っていること/ブロッカー
+
+利用可能なコマンド:
+!meeting next - 次の議題へ
+!meeting note <内容> - ノート追加
+!meeting action <内容> - アクション追加
+!meeting status - 進行状況
+!meeting end - 会議終了
+```
+
+#### 3. 会議中の議事録作成
+```
+田中さん: 昨日はユーザー認証機能の実装を完了しました
+
+ユーザー: !meeting note 田中さん: ユーザー認証機能の実装完了
+
+🤖 GeminiBot: 
+📝 (リアクション追加)
+✅ ノートを追加しました: 田中さん: ユーザー認証機能の実装完了
+
+佐藤さん: 今日はテストケースを作成予定です
+
+ユーザー: !meeting note 佐藤さん: 今日はテストケース作成予定
+```
+
+#### 4. アクションアイテムの追加
+```
+ユーザー: !meeting action データベース設計の見直し @田中さん
+
+🤖 GeminiBot:
+✅ (リアクション追加)  
+📋 アクションアイテムを追加しました: データベース設計の見直し (担当: 田中)
+
+ユーザー: !meeting action コードレビューの実施
+
+🤖 GeminiBot:
+✅ (リアクション追加)
+📋 アクションアイテムを追加しました: コードレビューの実施
+```
+
+#### 5. 次の議題への進行
+```
+ユーザー: !meeting next
+
+🤖 GeminiBot:
+📋 次の議題
+今日やること
+
+進捗: 2/3
+経過時間: 8分  
+残り時間: 約7分
+
+💡 AI進行サポート:
+今日やることについて効果的な進行方法：
+
+1. **優先順位の明確化**: 各メンバーが今日取り組む最重要タスクを1つずつ共有
+2. **時間の見積もり**: タスクにかかる予想時間を述べてもらい、現実的な計画か確認
+3. **依存関係の確認**: 他のメンバーとの作業の連携や依存関係がないか質問
+
+質問例:
+- 「今日の最優先タスクは何ですか？」
+- 「そのタスクの完了予定時刻は？」
+- 「他のメンバーからのサポートが必要な部分はありますか？」
+```
+
+#### 6. 会議状況の確認
+```
+ユーザー: !meeting status
+
+🤖 GeminiBot:
+📊 会議進行状況
+デイリースタンドアップ
+
+経過時間: 12分
+残り時間: 約3分
+参加者数: 4名
+現在の議題: 困っていること/ブロッカー
+進捗: 3/3
+ノート数: 5件
+アクション数: 2件
+```
+
+#### 7. 会議の終了とサマリー生成
+```
+ユーザー: !meeting end
+
+🤖 GeminiBot:
+🏁 会議終了
+デイリースタンドアップ が終了しました
+
+所要時間: 14分
+参加者数: 4名
+議事録: 以下に詳細を送信します
+
+# 会議サマリー: デイリースタンドアップ
+
+**開始時間:** 2025-08-02 09:00
+**所要時間:** 14分
+**参加者:** 4名
+
+## 議事メモ
+- [09:02] 田中さん: ユーザー認証機能の実装完了
+- [09:04] 佐藤さん: 今日はテストケース作成予定
+- [09:06] 議題「昨日やったこと」完了
+- [09:08] 山田さん: UI改善に取り組み予定
+- [09:10] 議題「今日やること」完了
+- [09:12] 鈴木さん: APIの性能問題で困っている
+- [09:14] 議題「困っていること/ブロッカー」完了
+
+## アクションアイテム
+1. データベース設計の見直し (担当: 田中)
+2. コードレビューの実施
+```
+
+### 🎨 Discord画面での実際の見た目
+
+### Botの応答スタイル
+
+会議開始時にBotが送信する埋め込み（Embed）メッセージは以下のように表示されます：
+
+```
+🤖 GeminiBot                                    今日 午前9:00
+
+┌─────────────────────────────────────────┐
+│ 🎯 会議開始                               │
+│ デイリースタンドアップ を開始しました！        │
+│                                         │
+│ 予定時間          参加者                  │
+│ 15分             1名                    │
+│                                         │
+│ 現在の議題                               │
+│ 昨日やったこと                           │
+│                                         │
+│ 本日の議題                               │
+│ 1. 昨日やったこと                        │
+│ 2. 今日やること                          │
+│ 3. 困っていること/ブロッカー               │
+│                                         │
+│ 利用可能なコマンド                        │
+│ !meeting next - 次の議題へ               │
+│ !meeting note <内容> - ノート追加         │
+│ !meeting action <内容> - アクション追加    │
+│ !meeting status - 進行状況              │
+│ !meeting end - 会議終了                 │
+└─────────────────────────────────────────┘
+```
+
+### リアクション機能の動作
+
+Botは各操作に対して適切な絵文字リアクションを追加します：
+
+- 💬 通常のAI会話
+- 🎨 画像処理
+- 🔗 URL処理  
+- 📄 ファイル処理
+- 📝 ノート追加
+- ✅ アクション追加
+
+### チャンネルでの会話の流れ例
+
+```
+一般チャンネル                             今日
+
+👤 田中                                    午前9:00
+!meeting start daily_standup
+
+🤖 GeminiBot                              午前9:00  
+[会議開始の埋め込みメッセージ]
+
+👤 佐藤                                    午前9:01
+昨日はログイン機能のバグ修正を完了しました
+
+👤 田中                                    午前9:01
+!meeting note 佐藤さん: ログイン機能のバグ修正完了
+                                          📝
+
+🤖 GeminiBot                              午前9:01
+✅ ノートを追加しました: 佐藤さん: ログイン機能のバグ修正完了
+
+👤 山田                                    午前9:02
+今日はテストケースの作成に取り組みます
+
+👤 田中                                    午前9:02
+!meeting action テストケース作成状況の共有 @山田
+                                          ✅
+
+🤖 GeminiBot                              午前9:02
+📋 アクションアイテムを追加しました: テストケース作成状況の共有 (担当: 山田)
+
+👤 田中                                    午前9:03
+!meeting next
+
+🤖 GeminiBot                              午前9:03
+[次の議題の埋め込みメッセージ + AI進行サポート]
+
+👤 田中                                    午前9:08
+!meeting status
+
+🤖 GeminiBot                              午前9:08
+[進行状況の埋め込みメッセージ]
+
+👤 田中                                    午前9:15
+!meeting end
+
+🤖 GeminiBot                              午前9:15
+[会議終了の埋め込みメッセージ]
+
+🤖 GeminiBot                              午前9:15
+# 会議サマリー: デイリースタンドアップ
+[詳細な議事録テキスト]
+```
+
+このように、Discord上で直感的に会議を進行でき、リアルタイムで議事録が作成されていきます。
